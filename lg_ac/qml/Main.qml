@@ -8,7 +8,7 @@ import QtQuick.Shapes
 ApplicationWindow {
     id: win
     width: 880
-    height: 600
+    height: 680
     minimumWidth: 360
     minimumHeight: 560
     visible: true
@@ -360,6 +360,16 @@ ApplicationWindow {
                                 subtitle: on ? win.timerText(win.activeTimers[0]) : "Not set"
                                 onClicked: timerPopup.open()
                             }
+                            ToggleTile {
+                                title: "Auto-on"
+                                iconName: "auto-on"
+                                tint: "#f97316"
+                                visible: ready && ac.auto_on !== null
+                                on: ready && ac.auto_on !== null && ac.auto_on.enabled
+                                subtitle: !on ? "Off" : ac.auto_on.armed ? "At " + win.fmt(ac.auto_on.threshold) + "° room"
+                                    : "Paused until below " + win.fmt(ac.auto_on.threshold - 1) + "°"
+                                onClicked: autoOnPopup.open()
+                            }
                         }
 
                         // Filter
@@ -608,6 +618,89 @@ ApplicationWindow {
                         contentItem: Label { id: cancelLabel; text: "Cancel"; color: t.danger; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     }
                 }
+            }
+        }
+    }
+
+    // ---------- auto-on sheet ----------
+    Popup {
+        id: autoOnPopup
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(win.width - 32, 360)
+        modal: true
+        focus: true
+        padding: 20
+        property real threshold: 28
+        readonly property var rule: ready ? ac.auto_on : null
+        onAboutToShow: threshold = rule ? rule.threshold : 28
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.45) }
+        background: Rectangle { radius: 22; color: t.card; border.color: t.track; border.width: 1 }
+        enter: Transition {
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 160 }
+            NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: 160; easing.type: Easing.OutCubic }
+        }
+        exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 120 } }
+
+        contentItem: ColumnLayout {
+            spacing: 16
+
+            RowLayout {
+                Layout.fillWidth: true
+                IconImage { source: win.iconUrl("auto-on"); color: "#f97316"; sourceSize: Qt.size(22, 22) }
+                Label { text: "Auto-on"; color: t.text; font.pixelSize: 18; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                MiniStep { text: "×"; onClicked: autoOnPopup.close(); Accessible.name: "Close" }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: "Turn the air conditioner on when the room warms up to"
+                color: t.muted
+                font.pixelSize: 13
+                wrapMode: Text.Wrap
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                MiniStep { text: "−"; autoRepeat: true; enabled: autoOnPopup.threshold > 15; onClicked: autoOnPopup.threshold -= 0.5; Accessible.name: "Lower" }
+                Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: win.fmt(autoOnPopup.threshold) + "°"
+                    color: t.text
+                    font.pixelSize: 34
+                    font.weight: Font.Light
+                }
+                MiniStep { text: "+"; autoRepeat: true; enabled: autoOnPopup.threshold < 40; onClicked: autoOnPopup.threshold += 0.5; Accessible.name: "Higher" }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: "It turns on with its last settings. After that it waits until the room is below "
+                    + win.fmt(autoOnPopup.threshold - 1) + "° before it can turn on again, so switching it off yourself sticks. "
+                    + "Works while this PC is on."
+                color: t.muted
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+            }
+
+            PillButton {
+                Layout.fillWidth: true
+                primary: true
+                text: autoOnPopup.rule && autoOnPopup.rule.enabled ? "Update to " + win.fmt(autoOnPopup.threshold) + "°"
+                    : "Turn on at " + win.fmt(autoOnPopup.threshold) + "°"
+                onClicked: { acModel.setAutoOn(autoOnPopup.threshold); autoOnPopup.close() }
+            }
+            AbstractButton {
+                id: autoOff
+                Layout.alignment: Qt.AlignHCenter
+                visible: autoOnPopup.rule !== null && autoOnPopup.rule.enabled
+                implicitWidth: autoOffLabel.implicitWidth + 24
+                implicitHeight: 32
+                hoverEnabled: true
+                onClicked: { acModel.disableAutoOn(); autoOnPopup.close() }
+                background: Rectangle { radius: 16; color: autoOff.hovered ? t.raised : "transparent" }
+                contentItem: Label { id: autoOffLabel; text: "Turn auto-on off"; color: t.danger; font.pixelSize: 13; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
             }
         }
     }

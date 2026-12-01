@@ -55,6 +55,7 @@ class LgAcIndicator extends PanelMenu.Button {
         this._presetButtons = new Map();
         this._toggleButtons = new Map();
         this._timerMenuKey = null;
+        this._autoOnMenuKey = null;
 
         this._backend = new AcBackend(this._settings.get_string('command'), () => this._sync());
 
@@ -189,6 +190,11 @@ class LgAcIndicator extends PanelMenu.Button {
         this._timerMenu.icon.gicon = this._icon('timer');
         this.menu.addMenuItem(this._timerMenu);
 
+        // Auto-on: turn on when the room warms up to a temperature
+        this._autoOnMenu = new PopupMenu.PopupSubMenuMenuItem('Auto-on', true);
+        this._autoOnMenu.icon.gicon = this._icon('auto-on');
+        this.menu.addMenuItem(this._autoOnMenu);
+
         // Status line + refresh
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         const statusItem = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
@@ -296,6 +302,34 @@ class LgAcIndicator extends PanelMenu.Button {
                 item.connect('activate', () => b.setTimer(kind, minutes));
                 this._timerMenu.menu.addMenuItem(item);
             }
+        }
+    }
+
+    _rebuildAutoOnMenu() {
+        const b = this._backend;
+        const rule = b.state.auto_on;
+        const key = JSON.stringify(rule);
+        if (key === this._autoOnMenuKey)
+            return;
+        this._autoOnMenuKey = key;
+        this._autoOnMenu.menu.removeAll();
+
+        const note = rule.enabled && !rule.armed
+            ? `Paused until the room is below ${formatTemp(rule.threshold - 1)}°`
+            : 'Uses its last settings; switching it off yourself sticks';
+        this._autoOnMenu.menu.addMenuItem(new PopupMenu.PopupMenuItem(note, {reactive: false, style_class: 'lg-ac-room'}));
+        const center = Math.round(rule.threshold);
+        for (const threshold of [center - 2, center - 1, center, center + 1, center + 2]) {
+            const item = new PopupMenu.PopupMenuItem(`Turn on when the room reaches ${threshold}°`);
+            if (rule.enabled && rule.threshold === threshold)
+                item.setOrnament(PopupMenu.Ornament.CHECK);
+            item.connect('activate', () => b.setAutoOn(threshold));
+            this._autoOnMenu.menu.addMenuItem(item);
+        }
+        if (rule.enabled) {
+            const off = new PopupMenu.PopupMenuItem('Turn auto-on off');
+            off.connect('activate', () => b.disableAutoOn());
+            this._autoOnMenu.menu.addMenuItem(off);
         }
     }
 
@@ -455,6 +489,14 @@ class LgAcIndicator extends PanelMenu.Button {
                 : 'Timer';
             this._timerMenu.icon.style = b.activeTimers.length ? 'color: #8b5cf6;' : '';
             this._rebuildTimerMenu();
+
+            // Auto-on
+            this._autoOnMenu.visible = Boolean(s.auto_on);
+            if (s.auto_on) {
+                this._autoOnMenu.label.text = s.auto_on.enabled ? `Auto-on at ${formatTemp(s.auto_on.threshold)}°` : 'Auto-on';
+                this._autoOnMenu.icon.style = s.auto_on.enabled ? 'color: #f97316;' : '';
+                this._rebuildAutoOnMenu();
+            }
 
             // Filter
             const used = s.filter_used_hours;

@@ -238,6 +238,9 @@ class AcController:
         if not parts:
             return
         async with self._command_lock:
+            if changes.get("power") is True and len(parts) > 1:
+                # A unit that's off refuses everything but power-on (2304), so wake it first.
+                await self._post(parts.pop(0))
             if len(parts) == 1:
                 await self._post(parts[0])
                 return

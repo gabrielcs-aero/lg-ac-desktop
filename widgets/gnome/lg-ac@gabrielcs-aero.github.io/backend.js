@@ -178,6 +178,17 @@ export class AcBackend {
         this._send('preset', ['preset', preset.id], preset.changes);
     }
 
+    /** Auto-on: turn the unit on when the room warms up to `threshold` (`lg-ac-cli auto-on`). */
+    setAutoOn(threshold) {
+        if (this.ready)
+            this._send('auto-on', ['auto-on', String(threshold)], {auto_on: {enabled: true, threshold, armed: true}});
+    }
+
+    disableAutoOn() {
+        if (this.ready)
+            this._send('auto-on', ['auto-on', 'off'], {auto_on: {...this.state.auto_on, enabled: false, armed: false}});
+    }
+
     startBoost() {
         const target = this.shownTarget;
         if (!this.ready || target === null)

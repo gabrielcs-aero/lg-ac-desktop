@@ -107,10 +107,10 @@ class PresetTest(unittest.IsolatedAsyncioTestCase):
         self.api.status["airConJobMode"]["currentJobMode"] = "FAN"
         await self.controller.refresh()
         changes = plan(get_preset("sleep"), replace(state, mode="FAN"))
+        self.api.refuse_while_off = True
         await self.controller.apply(changes)
-        # One command, so the unit beeps once.
-        self.assertEqual(self.api.commands, [{
-            "operation": {"airConOperationMode": "POWER_ON"},
+        # A unit that's off only takes power-on, so that goes first; the rest is one command.
+        self.assertEqual(self.api.commands, [{"operation": {"airConOperationMode": "POWER_ON"}}, {
             "airConJobMode": {"currentJobMode": "COOL"},
             "temperatureInUnits": {"coolTargetTemperature": 25, "unit": "C"},
             "airFlow": {"windStrength": "LOW"},
