@@ -676,9 +676,10 @@ ApplicationWindow {
 
             Label {
                 Layout.fillWidth: true
-                text: "It turns on with its last settings. After that it waits until the room is below "
-                    + win.fmt(autoOnPopup.threshold - 1) + "° before it can turn on again, so switching it off yourself sticks. "
-                    + "Works while this PC is on."
+                text: "It turns on with its last settings, every time the room warms up to "
+                    + win.fmt(autoOnPopup.threshold) + "° while the AC is off. If you switch it off while the room is still warm, "
+                    + "it stays off until the room has been below " + win.fmt(autoOnPopup.threshold - 1) + "°. "
+                    + "To keep it off for good, turn auto-on off. Works while this PC is on."
                 color: t.muted
                 font.pixelSize: 12
                 wrapMode: Text.Wrap

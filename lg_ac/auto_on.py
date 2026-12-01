@@ -1,8 +1,10 @@
 """Auto-on: turn the unit on when the room warms up to a set temperature.
 
-It fires on the way up only. After firing it waits until the room has cooled below the
-threshold minus HYSTERESIS before it can fire again, so switching the unit off by hand (or a
-sleep timer turning it off) while the room is still warm doesn't switch it straight back on.
+It fires on the way up only, every time the room warms up to the threshold while the unit is
+off. After firing (or seeing the unit on while the room is warm) it waits until the room has
+cooled below the threshold minus HYSTERESIS before it can fire again, so switching the unit off
+while the room is still warm doesn't switch it straight back on. Once the room has cooled,
+the next warm-up fires again; disabling the rule is the way to keep the unit off for good.
 It turns the unit on with whatever settings it had.
 
 The rule (on/off, threshold) is kept next to the config; a small background process

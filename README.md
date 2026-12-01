@@ -12,7 +12,7 @@ Control an **LG ThinQ air conditioner** (split / wall-mounted AC) from your **Li
 - Swing, power save and the unit's display light
 - On/off and sleep timers
 - **Quick cool**: full power until the room reaches your temperature, then it holds it there
-- **Auto-on**: turns the AC on when the room warms up to a temperature you pick (while this PC is on)
+- **Auto-on**: turns the AC on whenever the room warms up to a temperature you pick (while this PC is on)
 - One-click presets: **Sleep**, **Max cool**, **Eco**
 - Live updates: changes made with the remote or the ThinQ app show up within seconds
 - Panel widgets for KDE Plasma 6 and GNOME 45–49, plus a command-line tool

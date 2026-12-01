@@ -316,7 +316,7 @@ class LgAcIndicator extends PanelMenu.Button {
 
         const note = rule.enabled && !rule.armed
             ? `Paused until the room is below ${formatTemp(rule.threshold - 1)}°`
-            : 'Uses its last settings; switching it off yourself sticks';
+            : 'Turns on whenever the room warms up to this; turn auto-on off to keep it off';
         this._autoOnMenu.menu.addMenuItem(new PopupMenu.PopupMenuItem(note, {reactive: false, style_class: 'lg-ac-room'}));
         const center = Math.round(rule.threshold);
         for (const threshold of [center - 2, center - 1, center, center + 1, center + 2]) {

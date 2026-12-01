@@ -638,7 +638,7 @@ PlasmoidItem {
                     font: Kirigami.Theme.smallFont
                     text: root.autoOn && root.autoOn.enabled && !root.autoOn.armed
                         ? i18n("Paused: it fires again once the room is below %1°.", root.formatTemp(root.autoOn.threshold - 1))
-                        : i18n("Uses its last settings. Afterwards it waits until the room is 1° cooler, so switching it off yourself sticks.")
+                        : i18n("Turns on with its last settings whenever the room warms up to this while it's off. To keep it off, turn auto-on off.")
                 }
                 RowLayout {
                     Layout.fillWidth: true

@@ -54,6 +54,16 @@ class StepTest(unittest.TestCase):
         self.assertTrue(armed)
         self.assertEqual(step(self.rule, armed, self.at(28.5)), (False, True))
 
+    def test_fires_again_after_the_ac_cooled_the_room_and_was_switched_off(self):
+        # Fired at 28°, cooled the room to 22° (re-arms), then switched off: the next warm-up
+        # turns it on again. Only disabling the rule keeps it off.
+        armed, fire = step(self.rule, True, self.at(28))
+        self.assertTrue(fire)
+        armed, _ = step(self.rule, armed, self.at(22, power=True))
+        self.assertTrue(armed)
+        armed, _ = step(self.rule, armed, self.at(25, power=False))
+        self.assertEqual(step(self.rule, armed, self.at(28)), (False, True))
+
     def test_switched_on_by_hand_while_warm_counts_as_taken_care_of(self):
         armed, fire = step(self.rule, True, self.at(29, power=True))
         self.assertEqual((armed, fire), (False, False))
