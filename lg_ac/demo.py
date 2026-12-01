@@ -135,6 +135,7 @@ class DemoApi:
         self.delays: list[float] = []  # per-command overrides, consumed in order
         self.refuse_combined = False  # reject commands that change more than one resource
         self.failures: list[str] = []  # error codes to raise on the next commands, in order
+        self.refuse_while_off = False  # like the S3NQ09AM31A: only power-on is accepted while off
         self.simulate_room = simulate_room
         self.clock = clock
         self.sim_time: float | None = None  # when the room temperature was last moved
@@ -187,6 +188,9 @@ class DemoApi:
             raise ThinQAPIException(self.failures.pop(0), "Fail device control", {})
         if self.refuse_combined and len(payload) > 1:
             raise ThinQAPIException("1100", "Bad request", {})
+        if self.refuse_while_off and self.status["operation"]["airConOperationMode"] == "POWER_OFF" \
+                and payload != {"operation": {"airConOperationMode": "POWER_ON"}}:
+            raise ThinQAPIException("2304", "Command not supported in POWER OFF", {})  # like the real unit
         self.commands.append(payload)
         for resource, values in payload.items():
             if resource == "temperatureInUnits":

@@ -8,7 +8,7 @@ const repo = GLib.path_get_dirname(GLib.path_get_dirname(GLib.filename_from_uri(
 const cache = GLib.dir_make_tmp('lg-ac-test-XXXXXX');
 // LG_AC_CLI overrides where lg-ac-cli lives (CI installs it on PATH).
 const cliPath = GLib.getenv('LG_AC_CLI') || `${repo}/.venv/bin/lg-ac-cli`;
-const cli = `env XDG_CACHE_HOME=${cache} ${cliPath} --demo`;
+const cli = `env XDG_CACHE_HOME=${cache} XDG_CONFIG_HOME=${cache}/config ${cliPath} --demo`;
 
 const loop = new GLib.MainLoop(null, false);
 let failures = 0;
@@ -97,6 +97,20 @@ after(56000, () => {
     // The fan and power save go back to what Eco had set before the quick cool.
     check('stopped quick cool holds the target', !backend.boosting && backend.state.target_temp === 18 &&
         backend.state.fan_speed === 'LOW' && backend.state.power_save === true, JSON.stringify(backend.state));
+    backend.setAutoOn(29);
+    check('auto-on shows immediately', backend.state.auto_on.enabled && backend.state.auto_on.threshold === 29,
+        JSON.stringify(backend.state.auto_on));
+});
+
+after(63000, () => {
+    check('auto-on confirmed by read-back', backend.state.auto_on.enabled && backend.state.auto_on.threshold === 29,
+        JSON.stringify(backend.state.auto_on));
+    backend.disableAutoOn();
+});
+
+after(70000, () => {
+    check('auto-on turned off', backend.state.auto_on.enabled === false && backend.state.auto_on.threshold === 29,
+        JSON.stringify(backend.state.auto_on));
     backend.destroy();
     loop.quit();
 });

@@ -14,6 +14,7 @@ Every command prints one line of JSON: {"ok": true, ...} or {"ok": false, "error
     lg-ac-cli set mode=COOL fan=HIGH temp=23      (several at once: the unit beeps once)
     lg-ac-cli preset sleep|max_cool|eco
     lg-ac-cli boost 23|off                        (quick cool to 23°, then hold it)
+    lg-ac-cli auto-on 28|off                      (turn on when the room reaches 28°)
     lg-ac-cli watch [--timeout SECONDS]           (waits for a change pushed by LG)
 
 Add --demo to talk to a simulated unit instead of the real one.
@@ -32,7 +33,8 @@ from pathlib import Path
 import aiohttp
 from thinqconnect import ThinQApi, ThinQAPIException
 
-from . import boost
+from . import auto_on, boost
+from .auto_on import AutoOn
 from .boost import Boost, BoostService, BoostStore
 from .config import cache_dir, load_config
 from .controller import AcController, AcState, DeviceInfo
@@ -97,14 +99,16 @@ def _write_json(path: Path, data) -> None:
     tmp.replace(path)
 
 
-def state_to_json(device: DeviceInfo, state: AcState, running: Boost | None = None) -> dict:
+def state_to_json(device: DeviceInfo, state: AcState, running: Boost | None = None, rule: AutoOn | None = None) -> dict:
     data = asdict(state)
     data["labels"] = {value: pretty(value) for value in [*state.modes, *state.fan_speeds]}
     data["alias"] = device.alias
     data["model_name"] = device.model_name
     data["presets"] = presets_for(state)
     data["boost"] = boost.describe(running, state)
+    data["auto_on"] = rule.describe() if rule else None
     return data
+
 
 
 async def _load_device(controller: AcController, wanted_id: str, cache_file: Path) -> DeviceInfo:
@@ -132,12 +136,16 @@ async def run(args: argparse.Namespace) -> dict:
         controller = AcController(api)
         device = await _load_device(controller, "", cache / "demo-device.json")
         service = _boost_service(controller, cache / "demo-boost.json", demo=True)
+        rule = auto_on.open_rule(demo=True)
         if args.command == "watch":
-            return await _watch_demo(controller, device, api, service, args.timeout)
+            return await _watch_demo(controller, device, api, service, rule, args.timeout)
         if args.command == "boost-run":
             api.latency = 0
             return {"ok": True, "ended": await boost.run(controller, service.store, args.run_id, poll=3, near_poll=2)}
-        return await _execute(controller, device, service, args)
+        if args.command == "auto-on-run":
+            api.latency = 0
+            return {"ok": True, "ended": await auto_on.run(controller, rule, args.run_id, poll=5)}
+        return await _execute(controller, device, service, rule, args)
 
     config = load_config()
     if not config.is_complete:
@@ -153,12 +161,15 @@ async def run(args: argparse.Namespace) -> dict:
         device_file = cache / "device.json"
         device = await _load_device(controller, config.device_id, device_file)
         service = _boost_service(controller, cache / "boost.json", demo=False)
+        rule = auto_on.open_rule(demo=False)
         try:
             if args.command == "watch":
-                return await _watch(controller, device, service, config, session, args.timeout)
+                return await _watch(controller, device, service, rule, config, session, args.timeout)
             if args.command == "boost-run":
                 return {"ok": True, "ended": await boost.run(controller, service.store, args.run_id)}
-            return await _execute(controller, device, service, args)
+            if args.command == "auto-on-run":
+                return {"ok": True, "ended": await auto_on.run(controller, rule, args.run_id)}
+            return await _execute(controller, device, service, rule, args)
         except ThinQAPIException as error:
             if str(error.code) in _STALE_DEVICE_CODES:
                 device_file.unlink(missing_ok=True)
@@ -169,7 +180,7 @@ def _boost_service(controller: AcController, path: Path, demo: bool) -> BoostSer
     return BoostService(controller, BoostStore(path), spawn=lambda run_id: boost.spawn_runner(run_id, demo=demo))
 
 
-async def _watch(controller: AcController, device: DeviceInfo, service: BoostService, config, session, timeout: float) -> dict:
+async def _watch(controller: AcController, device: DeviceInfo, service: BoostService, rule: AutoOn, config, session, timeout: float) -> dict:
     """Wait up to `timeout` seconds for LG to push a change, then report the state."""
     reports: list[dict] = []
     arrived = asyncio.Event()
@@ -191,16 +202,16 @@ async def _watch(controller: AcController, device: DeviceInfo, service: BoostSer
         try:
             await asyncio.wait_for(arrived.wait(), timeout)
         except TimeoutError:
-            return {"ok": True, "changed": False, "state": state_to_json(device, state, service.store.read())}
+            return {"ok": True, "changed": False, "state": state_to_json(device, state, service.store.read(), rule)}
         await asyncio.sleep(1)  # a single change often arrives as a few reports
         for report in reports:
             state = controller.apply_report(report)
-        return {"ok": True, "changed": True, "state": state_to_json(device, state, service.store.read())}
+        return {"ok": True, "changed": True, "state": state_to_json(device, state, service.store.read(), rule)}
     finally:
         await live.stop()
 
 
-async def _watch_demo(controller: AcController, device: DeviceInfo, api: FileDemoApi, service: BoostService, timeout: float) -> dict:
+async def _watch_demo(controller: AcController, device: DeviceInfo, api: FileDemoApi, service: BoostService, rule: AutoOn, timeout: float) -> dict:
     """--demo stand-in for live updates: wait for the simulated unit to change, whether from
     another command or its room warming up or cooling down."""
     def mtime():
@@ -215,14 +226,26 @@ async def _watch_demo(controller: AcController, device: DeviceInfo, api: FileDem
         await asyncio.sleep(0.25)
         state = await controller.refresh()
         if mtime() != before:
-            return {"ok": True, "changed": True, "state": state_to_json(device, state, service.store.read())}
-    return {"ok": True, "changed": False, "state": state_to_json(device, await controller.refresh(), service.store.read())}
+            return {"ok": True, "changed": True, "state": state_to_json(device, state, service.store.read(), rule)}
+    return {"ok": True, "changed": False, "state": state_to_json(device, await controller.refresh(), service.store.read(), rule)}
 
 
-async def _execute(controller: AcController, device: DeviceInfo, service: BoostService, args: argparse.Namespace) -> dict:
+async def _execute(controller: AcController, device: DeviceInfo, service: BoostService, rule: AutoOn, args: argparse.Namespace) -> dict:
     if args.command == "status":
         state = await controller.refresh()
-        return {"ok": True, "state": state_to_json(device, state, service.current())}
+        rule.ensure_running()  # e.g. after a reboot
+        return {"ok": True, "state": state_to_json(device, state, service.current(), rule)}
+    if args.command == "auto-on":
+        if args.value == "off":
+            rule.disable()
+            return {"ok": True}
+        try:
+            threshold = _temperature(args.value)
+        except ValueError:
+            raise ValueError("Give a room temperature, e.g. `auto-on 28`, or `auto-on off`.") from None
+        auto_on.check_threshold(await controller.refresh(), threshold)
+        rule.enable(threshold)
+        return {"ok": True}
     if args.command == "power":
         if args.value == "off" and service.store.read() is not None:
             # End the quick cool too, so turning it back on doesn't resume full blast.
@@ -294,6 +317,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "boost", help="cool (or heat) to a temperature as fast as possible, then hold it; `off` stops"
     ).add_argument("value", help="target temperature, or off")
     commands.add_parser("boost-run").add_argument("run_id")  # internal: the process behind `boost`
+    commands.add_parser(
+        "auto-on", help="turn the unit on when the room warms up to a temperature; `off` disables it"
+    ).add_argument("value", help="room temperature, or off")
+    commands.add_parser("auto-on-run").add_argument("run_id")  # internal: the process behind `auto-on`
     watch = commands.add_parser("watch", help="wait for a change pushed by LG, then print the state")
     watch.add_argument("--timeout", type=float, default=540, help="seconds to wait (default 540)")
     return parser.parse_args(argv)

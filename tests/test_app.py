@@ -36,7 +36,7 @@ class AppTest(unittest.TestCase):
         # The demo unit lives in the cache folder; keep the tests away from the real one.
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
-        env = mock.patch.dict(os.environ, {"XDG_CACHE_HOME": self.dir.name})
+        env = mock.patch.dict(os.environ, {"XDG_CACHE_HOME": self.dir.name, "XDG_CONFIG_HOME": self.dir.name + "/config"})
         env.start()
         self.addCleanup(env.stop)
         self.runner = AsyncRunner()

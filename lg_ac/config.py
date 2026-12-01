@@ -14,6 +14,10 @@ def default_config_path() -> Path:
     return Path(base) / "lg-ac-desktop" / "config.json"
 
 
+def config_dir() -> Path:
+    return default_config_path().parent
+
+
 def cache_dir() -> Path:
     base = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
     return Path(base) / "lg-ac-desktop"

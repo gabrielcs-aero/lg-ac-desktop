@@ -18,7 +18,8 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from thinqconnect import ThinQApi
 
-from . import boost
+from . import auto_on, boost
+from .auto_on import AutoOn
 from .boost import Boost, BoostService, BoostStore
 from .config import Config, cache_dir, load_config, save_config
 from .controller import AcController, AcState, DeviceInfo
@@ -116,6 +117,7 @@ class AcModel(QObject):
         self.state: AcState | None = None
         self.boosting: Boost | None = None  # quick cool in progress (see boost.py)
         self.boost_service: BoostService | None = None
+        self.auto_on: AutoOn | None = None  # turn on when the room warms up (see auto_on.py)
         self.pending_target: float | None = None
         self.in_flight = 0  # commands sent but not yet acknowledged
         self._batch: dict = {}  # changes waiting to go out together (see BATCH_MS)
@@ -143,6 +145,7 @@ class AcModel(QObject):
         data = {k: list(v) if isinstance(v, tuple) else v for k, v in asdict(self.state).items()}
         data["labels"] = {v: pretty(v) for v in [*self.state.modes, *self.state.fan_speeds]}
         data["boost"] = boost.describe(self.boosting, self.state)
+        data["auto_on"] = self.auto_on.describe() if self.auto_on else None
         data["shown_target"] = self._shown_target()
         data["presets"] = presets_for(self.state)
         return data
@@ -264,6 +267,7 @@ class AcModel(QObject):
 
     def _make_boost_service(self, filename: str) -> None:
         demo = self.demo
+        self.auto_on = auto_on.open_rule(demo)
         self.boost_service = BoostService(
             self.controller, BoostStore(cache_dir() / filename),
             spawn=lambda run_id: boost.spawn_runner(run_id, demo=demo),
@@ -274,6 +278,8 @@ class AcModel(QObject):
         before = self.boosting if self._boost_active() else None
         self.state = state
         self.boosting = self.boost_service.current() if self.boost_service else None
+        if self.auto_on:
+            self.auto_on.ensure_running()  # e.g. after a reboot
         if before and not self._boost_active() and not self._error_shown:
             self._message = f"{boost.label(before.mode)} done, holding {before.target:g}°"
 
@@ -365,6 +371,25 @@ class AcModel(QObject):
             self._send(self.boost_service.stop(also={"power": False}), power=False, **changes)
             return
         self._queue(power=on)
+
+    @Slot(float)
+    def setAutoOn(self, threshold: float) -> None:
+        """Turn the unit on when the room warms up to `threshold`."""
+        if self.auto_on is None:
+            return
+        try:
+            auto_on.check_threshold(self.state, threshold)
+        except ValueError as error:
+            self._set_message(str(error), True)
+            return
+        self.auto_on.enable(threshold)
+        self._set_message(f"Turns on when the room reaches {threshold:g}°")
+
+    @Slot()
+    def disableAutoOn(self) -> None:
+        if self.auto_on is not None:
+            self.auto_on.disable()
+            self._set_message("Auto-on is off")
 
     @Slot()
     def startBoost(self) -> None:

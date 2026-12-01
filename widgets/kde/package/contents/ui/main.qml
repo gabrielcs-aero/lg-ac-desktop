@@ -31,6 +31,8 @@ PlasmoidItem {
     property bool statusRunning: false
     property var jobs: ({})
     property bool timerPanelOpen: false
+    property bool autoOnPanelOpen: false
+    property real autoOnDraft: 28
     property bool live: false           // LG is pushing changes to us (via `lg-ac-cli watch`)
     property bool watchRunning: false
 
@@ -238,6 +240,14 @@ PlasmoidItem {
         pendingTarget = NaN
         tempTimer.stop()
         send("boost", ["boost", "off"], { target_temp: target, boost: Object.assign({}, quick, { active: false, target: null }) })
+    }
+    // Auto-on: turn the unit on when the room warms up to a temperature (`lg-ac-cli auto-on`).
+    readonly property var autoOn: ready && acState.auto_on ? acState.auto_on : null
+    function setAutoOn(threshold) {
+        send("auto-on", ["auto-on", threshold], { auto_on: { enabled: true, threshold: threshold, armed: true } })
+    }
+    function disableAutoOn() {
+        send("auto-on", ["auto-on", "off"], { auto_on: Object.assign({}, autoOn, { enabled: false, armed: false }) })
     }
     function nudge(direction) {
         if (!canSetTemp) return
@@ -541,7 +551,18 @@ PlasmoidItem {
                     iconName: "timer"; text: root.activeTimers.length ? root.timerText(root.activeTimers[0]) : i18n("Timer"); tint: "#8b5cf6"
                     visible: root.ready && root.acState.timers.length > 0
                     on: root.activeTimers.length > 0 || root.timerPanelOpen
-                    onClicked: root.timerPanelOpen = !root.timerPanelOpen
+                    onClicked: { root.timerPanelOpen = !root.timerPanelOpen; root.autoOnPanelOpen = false }
+                }
+                RoundToggle {
+                    iconName: "auto-on"; tint: "#f97316"
+                    text: root.autoOn && root.autoOn.enabled ? i18n("On at %1°", root.formatTemp(root.autoOn.threshold)) : i18n("Auto-on")
+                    visible: root.autoOn !== null
+                    on: (root.autoOn !== null && root.autoOn.enabled) || root.autoOnPanelOpen
+                    onClicked: {
+                        root.autoOnPanelOpen = !root.autoOnPanelOpen
+                        root.timerPanelOpen = false
+                        if (root.autoOnPanelOpen) root.autoOnDraft = root.autoOn.threshold
+                    }
                 }
             }
 
@@ -583,6 +604,53 @@ PlasmoidItem {
                             text: root.duration(modelData)
                             onClicked: { root.setTimer(durations.kind, modelData); root.timerPanelOpen = false }
                         }
+                    }
+                }
+            }
+
+            // Auto-on panel
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: root.autoOnPanelOpen && root.autoOn !== null
+                spacing: Kirigami.Units.smallSpacing
+                PlasmaComponents.Label {
+                    Layout.fillWidth: true
+                    text: i18n("Turn on when the room reaches…")
+                    opacity: 0.7
+                    font: Kirigami.Theme.smallFont
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    PlasmaComponents.ToolButton { text: "−"; autoRepeat: true; onClicked: root.autoOnDraft -= 0.5; Accessible.name: i18n("Lower") }
+                    PlasmaComponents.Label {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        text: root.formatTemp(root.autoOnDraft) + "°"
+                        font.pixelSize: Kirigami.Units.gridUnit * 1.6
+                        font.weight: Font.Light
+                    }
+                    PlasmaComponents.ToolButton { text: "+"; autoRepeat: true; onClicked: root.autoOnDraft += 0.5; Accessible.name: i18n("Higher") }
+                }
+                PlasmaComponents.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    opacity: 0.6
+                    font: Kirigami.Theme.smallFont
+                    text: root.autoOn && root.autoOn.enabled && !root.autoOn.armed
+                        ? i18n("Paused: it fires again once the room is below %1°.", root.formatTemp(root.autoOn.threshold - 1))
+                        : i18n("Turns on with its last settings whenever the room warms up to this while it's off. To keep it off, turn auto-on off.")
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    PlasmaComponents.Button {
+                        Layout.fillWidth: true
+                        text: root.autoOn && root.autoOn.enabled ? i18n("Update") : i18n("Turn on at %1°", root.formatTemp(root.autoOnDraft))
+                        onClicked: { root.setAutoOn(root.autoOnDraft); root.autoOnPanelOpen = false }
+                    }
+                    PlasmaComponents.Button {
+                        visible: root.autoOn !== null && root.autoOn.enabled
+                        text: i18n("Turn off")
+                        onClicked: { root.disableAutoOn(); root.autoOnPanelOpen = false }
                     }
                 }
             }
